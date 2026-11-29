@@ -21,8 +21,11 @@ CC=mips-lexra-linux-musl-gcc ./configure --target=mips-lexra-linux-musl --prefix
 make -j"$(nproc)" >/dev/null && make install >/dev/null
 # sysroot is read-only (crosstool-NG): point gcc at the rebuilt musl instead
 cd /w/sg
-mips-lexra-linux-musl-gcc -Os -static -Wall -fno-stack-protector -B$B/inst/lib -L$B/inst/lib -DVERSION="\"Release-1.2-nodelay\"" main.c serial.c -o /w/out/serialgateway-notp
+mips-lexra-linux-musl-gcc -Os -static -Wall -fno-stack-protector -B$B/inst/lib -L$B/inst/lib -DVERSION="\"${VERSION:-Release-1.2-nodelay}\"" main.c serial.c -o /w/out/serialgateway-notp
 mips-lexra-linux-musl-strip /w/out/serialgateway-notp
 mips-lexra-linux-musl-objdump -d /w/out/serialgateway-notp > /w/out/dis-notp.txt
-echo "rdhwr count: $(grep -c -E '7c03e83b|rdhwr' /w/out/dis-notp.txt)  lwl/lwr/swl/swr: $(grep -c -E '\s(lwl|lwr|swl|swr)\s' /w/out/dis-notp.txt)"
+RDHWR=$(grep -c -E '7c03e83b|rdhwr' /w/out/dis-notp.txt || true)
+echo "rdhwr count: $RDHWR  lwl/lwr/swl/swr: $(grep -c -E '\s(lwl|lwr|swl|swr)\s' /w/out/dis-notp.txt || true)"
 file /w/out/serialgateway-notp; md5sum /w/out/serialgateway-notp
+# the stock kernel kills the binary on any rdhwr, so refuse to produce one
+[ "$RDHWR" -eq 0 ] || { echo "error: rdhwr left in binary" >&2; exit 1; }

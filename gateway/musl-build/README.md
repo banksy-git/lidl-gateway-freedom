@@ -19,7 +19,12 @@ Files:
   then links serialgateway against it. Mount a dir at `/w` holding
   `musl-1.2.6.tar.gz`, `musl-no-rdhwr.patch`, the gateway sources in `sg/`, and an empty `out/`.
 
-The script prints the number of `rdhwr` instructions left in the binary; it must be 0.
+The script prints the number of `rdhwr` instructions left in the binary and fails unless it is 0.
+`VERSION` in the environment sets the version string baked into the binary.
+
+The GitHub Actions workflow `.github/workflows/serialgateway.yml` runs this
+recipe on every push and pull request, and attaches the binary to the release
+when a `Release-*` tag is pushed.
 
 Tested on a Lidl Silvercrest gateway (stock Tuya Linux 3.10.90) running
 `serialgateway -b 460800` with an EmberZNet 7.5.2 NCP.

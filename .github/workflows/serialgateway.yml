@@ -1,0 +1,96 @@
+name: serialgateway
+
+# Builds gateway/serialgateway with jnilo1's Lexra musl toolchain, following the
+# recipe in gateway/musl-build. The toolchain image takes the better part of an
+# hour to build from scratch, so its layers are kept in the GitHub Actions cache.
+
+on:
+  push:
+    branches: [master]
+    # no paths filter here: GitHub applies it to tag pushes too, which would skip releases
+    tags: ['Release-*']
+  pull_request:
+    paths: ['gateway/**', '.github/workflows/serialgateway.yml']
+  workflow_dispatch:
+
+env:
+  # Pinned so the toolchain (and its cache) only changes when we say so.
+  JNILO1_REPO: jnilo1/rtl8196e-gateway
+  JNILO1_REF: 695628adc5f10c59ba8ff4c04c8cb56678c2e0cb
+  MUSL_VERSION: 1.2.6
+  MUSL_SHA256: d585fd3b613c66151fc3249e8ed44f77020cb5e6c1e635a616d3f9f82460512a
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # git describe needs the tags
+
+      - name: Check out jnilo1 toolchain recipe
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.JNILO1_REPO }}
+          ref: ${{ env.JNILO1_REF }}
+          path: jnilo1
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build Lexra toolchain image
+        uses: docker/build-push-action@v6
+        with:
+          context: jnilo1/1-Build-Environment
+          file: gateway/musl-build/Dockerfile
+          tags: lexra-toolchain:ci
+          load: true
+          cache-from: type=gha,scope=lexra-${{ env.JNILO1_REF }}
+          cache-to: type=gha,mode=max,scope=lexra-${{ env.JNILO1_REF }}
+
+      - name: Prepare work directory
+        run: |
+          mkdir -p w/sg w/out
+          curl -fsSL -o w/musl-${MUSL_VERSION}.tar.gz \
+            https://musl.libc.org/releases/musl-${MUSL_VERSION}.tar.gz
+          echo "${MUSL_SHA256}  w/musl-${MUSL_VERSION}.tar.gz" | sha256sum -c -
+          cp gateway/musl-build/musl-no-rdhwr.patch w/
+          cp gateway/*.c gateway/*.h w/sg/
+          # the container runs as 'builder', which is not the runner's uid
+          chmod -R a+rwX w
+          echo "VERSION=$(git describe --tags --always --dirty)" >> "$GITHUB_ENV"
+
+      - name: Build serialgateway
+        run: |
+          docker run --rm -e VERSION="$VERSION" \
+            -v "$PWD/w:/w" -v "$PWD/gateway/musl-build/build.sh:/build.sh:ro" \
+            lexra-toolchain:ci bash /build.sh
+          cp w/out/serialgateway-notp serialgateway
+          md5sum serialgateway > serialgateway.md5
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: serialgateway-${{ env.VERSION }}
+          path: |
+            serialgateway
+            serialgateway.md5
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/Release-')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: serialgateway-*
+          merge-multiple: true
+      - name: Attach binary to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --notes ""
+          gh release upload "$TAG" serialgateway serialgateway.md5 --clobber

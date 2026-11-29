@@ -10,6 +10,10 @@ Building
 
 You need an appropriate toolchain. The Makefile gives a good hint!
 
+Alternatively, `musl-build/` has a recipe for a current musl toolchain, which
+GitHub Actions also uses to build the binary (download it from the workflow
+run's artifacts, or from the release for tagged versions).
+
 Running
 -------
 
