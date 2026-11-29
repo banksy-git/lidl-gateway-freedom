@@ -1,0 +1,21 @@
+#Tuya's RTL8196E Linux 3.10 kernel does not emulate rdhwr $29 (measured: SIGILL),
+#but does emulate ll/sc. Keep the thread pointer in a variable set by __set_thread_area instead of reading the
+#UserLocal register. Valid for single-threaded programs (serialgateway); threads would share one TP.
+#Second half (arch/mips/pthread_arch.h __get_tp -> `return __lexra_tp;`) is applied by build.sh with a
+#function-body replacement, because jnilo1's 900-Lexra.patch already rewrites that function (lx5380 mflxc0 path).
+--- a/src/thread/__set_thread_area.c
++++ b/src/thread/__set_thread_area.c
+@@ -1,7 +1,13 @@
+ #include "pthread_impl.h"
+
++#ifdef __mips__
++uintptr_t __lexra_tp;
++#endif
+ int __set_thread_area(void *p)
+ {
++#ifdef __mips__
++	__lexra_tp = (uintptr_t)p;
++#endif
+ #ifdef SYS_set_thread_area
+ 	return __syscall(SYS_set_thread_area, p);
+ #else
