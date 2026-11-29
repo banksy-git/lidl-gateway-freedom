@@ -9,6 +9,7 @@
 #include <sys/ioctl.h>
 #include <signal.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <arpa/inet.h>
 #include <unistd.h>
 #include <fcntl.h>
@@ -225,6 +226,12 @@ int main(int argc, char** argv)
                     if (setsockopt(new, SOL_SOCKET, SO_KEEPALIVE,
                                    &enable, sizeof(enable)) < 0) {
                         fprintf (stderr, "Failed to set SO_KEEPALIVE");
+                    }
+                    // Disable Nagle: EZSP/ASH is request/response with small frames. With Nagle on, the
+                    // tail of each NCP reply waits for the client's (delayed, ~40 ms on Linux) ACK.
+                    if (setsockopt(new, IPPROTO_TCP, TCP_NODELAY,
+                                   &enable, sizeof(enable)) < 0) {
+                        fprintf (stderr, "Failed to set TCP_NODELAY");
                     }
                     FD_SET (new, &_master_read_set);
                     FD_SET (new, &_master_except_set);
